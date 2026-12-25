@@ -1,0 +1,362 @@
+{
+  "id": "ddWorkflow000002",
+  "name": "02 Book courier",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Booking\nUsed by three other workflows, so booking logic lives in one place. The order number is the Idempotency-Key, so a retry or replay returns the same parcel instead of booking a second one.",
+        "width": 480,
+        "height": 180,
+        "color": 7
+      },
+      "id": "5fea0507-769a-5360-a2ca-348bfe45c35f",
+      "name": "Note ## Booking\nUsed by three",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "order_id"
+            }
+          ]
+        }
+      },
+      "id": "058ad58b-a845-5493-8982-236b888acbda",
+      "name": "Order to book",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=http://ops-api:8000/orders/{{ $json.order_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "3c87c8c8-22ba-5d78-b759-89d030e74748",
+      "name": "Get order",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ddOpsApiKey00001",
+          "name": "DispatchDesk API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "e0400c35-0322-568a-a39d-35670348d469",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "ready_to_book",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8076ac96-742c-5245-aee8-22fb6f3e35ca",
+      "name": "Still waiting to be booked?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Turns our order into the courier's format.\nconst o = $json;\nconst local = o.phone.replace(/^\\+92/, '0');           // courier wants 03XXXXXXXXX\nconst pieces = o.items.reduce((n, i) => n + parseInt(i, 10), 0);\nreturn {\n  json: {\n    order_id: o.id,\n    payload: {\n      reference: o.id,\n      consignee: o.customer,\n      phone: local,\n      address: o.address,\n      city: o.city,\n      pieces,\n      cod_amount: o.payment === 'cod' ? o.total : 0,     // paid orders must never be charged again\n      contents: o.items.join(', ').slice(0, 120),\n    },\n  },\n};"
+      },
+      "id": "17214ef8-e94a-545f-8dab-c2ea71007f5b",
+      "name": "Build courier request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops-api:8000/sandbox/courier/shipments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.order_id }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "a9856ca4-a9c9-5da1-84ac-8efdd253d812",
+      "name": "Book with courier",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        0
+      ],
+      "credentials": {
+        "oAuth2Api": {
+          "id": "ddCourierOauth01",
+          "name": "Courier OAuth2"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// A 200 answer is not proof of a booking. Check the tracking number is really there.\nconst order_id = $('Build courier request').item.json.order_id;\nconst tracking = $json.tracking_number;\nconst ok = typeof tracking === 'string' && /^[A-Z]{2}\\d{6,}$/.test(tracking);\nreturn { json: { ok, order_id, tracking, error: ok ? '' : `No tracking number in the courier reply: ${JSON.stringify($json).slice(0, 200)}` } };"
+      },
+      "id": "b8aa64a6-6fe6-5bad-81cc-4cb67e9f64ca",
+      "name": "Check courier reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "b7182d99-fed1-58ef-b29a-cf7e16dd2659",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6c4d707a-1659-5500-9860-5aee2e5b977f",
+      "name": "Tracking number present?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1360,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://ops-api:8000/orders/{{ $json.order_id }}/booked",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ tracking_number: $json.tracking }) }}"
+      },
+      "id": "7522915d-3a61-5173-9938-ba79a4ddd67a",
+      "name": "Save and tell customer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1600,
+        -200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ddOpsApiKey00001",
+          "name": "DispatchDesk API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops-api:8000/incidents",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ order_id: $('Build courier request').item.json.order_id, action: 'book', workflow: '02 Book courier', step: 'Book with courier', error: String($json.error?.message || $json.error || 'unknown error') }) }}"
+      },
+      "id": "c0ef343f-c694-5b57-bf59-cf0d258d0756",
+      "name": "Open incident",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1600,
+        120
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ddOpsApiKey00001",
+          "name": "DispatchDesk API key"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Order to book": {
+      "main": [
+        [
+          {
+            "node": "Get order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get order": {
+      "main": [
+        [
+          {
+            "node": "Still waiting to be booked?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Still waiting to be booked?": {
+      "main": [
+        [
+          {
+            "node": "Build courier request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build courier request": {
+      "main": [
+        [
+          {
+            "node": "Book with courier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Book with courier": {
+      "main": [
+        [
+          {
+            "node": "Check courier reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Open incident",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check courier reply": {
+      "main": [
+        [
+          {
+            "node": "Tracking number present?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tracking number present?": {
+      "main": [
+        [
+          {
+            "node": "Save and tell customer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Open incident",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "saveManualExecutions": true,
+    "errorWorkflow": "ddWorkflow000006"
+  },
+  "active": false,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

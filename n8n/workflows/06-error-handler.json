@@ -1,0 +1,87 @@
+{
+  "id": "ddWorkflow000006",
+  "name": "06 Error handler",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Safety net\nn8n runs this when any other workflow fails in a way it did not expect. Known courier problems are handled inside 02 and 04, where the order number is known and a replay is possible.",
+        "width": 480,
+        "height": 170,
+        "color": 7
+      },
+      "id": "dfa67611-760a-5077-b018-50fb6567005c",
+      "name": "Note ## Safety net\nn8n runs t",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -200
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "c866ced0-aac3-5ce4-b559-242772c9cb12",
+      "name": "Any workflow failed",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops-api:8000/incidents",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ workflow: $json.workflow.name, step: $json.execution?.lastNodeExecuted || 'start', error: `${$json.execution?.error?.message || $json.trigger?.error?.message || 'unknown error'} (run ${$json.execution?.id || 'not started'})` }) }}"
+      },
+      "id": "c0ef343f-c694-5b57-bf59-cf0d258d0756",
+      "name": "Open incident",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ddOpsApiKey00001",
+          "name": "DispatchDesk API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    }
+  ],
+  "connections": {
+    "Any workflow failed": {
+      "main": [
+        [
+          {
+            "node": "Open incident",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "saveManualExecutions": true
+  },
+  "active": false,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

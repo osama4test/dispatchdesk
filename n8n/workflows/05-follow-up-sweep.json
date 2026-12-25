@@ -1,0 +1,360 @@
+{
+  "id": "ddWorkflow000005",
+  "name": "05 Follow up sweep",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Unanswered orders\nEvery hour. Two reminders, four hours apart, then staff decide. No reminders at night. Also reports orders that should have been booked but weren't.",
+        "width": 420,
+        "height": 140,
+        "color": 7
+      },
+      "id": "3d0c8c58-d808-569f-8fed-405153fcc446",
+      "name": "Note ## Unanswered orders\nEve",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9-21 * * *"
+            }
+          ]
+        }
+      },
+      "id": "5aaed23f-3357-58d2-b1c5-afd926534a6e",
+      "name": "Every hour, 9am to 9pm",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "follow-up-now",
+        "responseMode": "onReceived",
+        "options": {},
+        "authentication": "headerAuth"
+      },
+      "id": "74ad7d91-3492-51db-ac57-11018551a52b",
+      "name": "Run now",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        240
+      ],
+      "webhookId": "dc1c337a-b98f-5dbe-98d0-687b219a1642",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ddOpsApiKey00001",
+          "name": "DispatchDesk API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=http://ops-api:8000/followups?quiet_minutes={{ $json.body?.quiet_minutes ?? 240 }}&stuck_minutes={{ $json.body?.stuck_minutes ?? 15 }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "8162e3af-fb34-5bcf-8eb0-393f12229b1a",
+      "name": "Find quiet orders",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        140
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ddOpsApiKey00001",
+          "name": "DispatchDesk API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "orders",
+        "options": {}
+      },
+      "id": "ae236a2e-05f2-5c53-b2a1-2b25e370bfc7",
+      "name": "One item per order",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        480,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "d9beb941-fc52-5ddf-8e80-3de8fea62596",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "remind",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Remind"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "b339166f-f4ed-53ac-a6f6-7e9398322996",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "hold",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Hold"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "f3540e81-c4fb-5f85-bdfa-cea2188091f9",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "stuck",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Never booked"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d73a1709-4587-5bce-85ae-e3fdac650b32",
+      "name": "What does it need?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        700,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops-api:8000/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ order_id: $json.order_id, template: 'reminder' }) }}"
+      },
+      "id": "3585cea2-676a-57bb-8faf-6ce68384e62a",
+      "name": "Send reminder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        40
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ddOpsApiKey00001",
+          "name": "DispatchDesk API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://ops-api:8000/orders/{{ $json.order_id }}/hold",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ reason: 'Customer has not answered two reminders' }) }}"
+      },
+      "id": "071e8279-ff7f-5811-bd9b-d50f92418e43",
+      "name": "Hold for staff",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        240
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ddOpsApiKey00001",
+          "name": "DispatchDesk API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops-api:8000/incidents",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ order_id: $json.order_id, action: 'book', workflow: '05 Follow up sweep', step: 'Order was never booked', error: 'Order was ready to book but no booking arrived, so n8n may have stopped halfway' }) }}"
+      },
+      "id": "e85f70eb-0eac-533d-a9ab-906bb86056fc",
+      "name": "Report stuck order",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        440
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ddOpsApiKey00001",
+          "name": "DispatchDesk API key"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every hour, 9am to 9pm": {
+      "main": [
+        [
+          {
+            "node": "Find quiet orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Find quiet orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find quiet orders": {
+      "main": [
+        [
+          {
+            "node": "One item per order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per order": {
+      "main": [
+        [
+          {
+            "node": "What does it need?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "What does it need?": {
+      "main": [
+        [
+          {
+            "node": "Send reminder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Hold for staff",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report stuck order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "saveManualExecutions": true,
+    "errorWorkflow": "ddWorkflow000006"
+  },
+  "active": false,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

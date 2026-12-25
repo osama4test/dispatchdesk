@@ -1,0 +1,422 @@
+{
+  "id": "ddWorkflow000001",
+  "name": "01 Order intake",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## New order\nShopify sends the order here. The API checks the signature, drops repeats and scores the risk. Shopify gets its answer straight away, before the slower steps run.",
+        "width": 460,
+        "height": 170,
+        "color": 7
+      },
+      "id": "b4f9db38-cd35-5304-98a8-3a8187ed8447",
+      "name": "Note ## New order\nShopify sen",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "order-created",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "f3431a14-8242-56d1-b9ea-c5106186b5bd",
+      "name": "Shopify order created",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "70bfcd6b-5a3e-597c-8e30-e04c54432bda"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops-api:8000/intake/shopify",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Shopify-Hmac-Sha256",
+              "value": "={{ $json.headers['x-shopify-hmac-sha256'] || '' }}"
+            },
+            {
+              "name": "X-Shopify-Webhook-Id",
+              "value": "={{ $json.headers['x-shopify-webhook-id'] || '' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "timeout": 4000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "a3528923-94bd-5772-9143-02a561d8d6af",
+      "name": "Verify, dedupe and score",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ddOpsApiKey00001",
+          "name": "DispatchDesk API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.statusCode === 200 ? { ok: true, decision: $json.body.decision } : { ok: false }) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode === 401 ? 401 : ($json.statusCode >= 500 ? 503 : 200) }}"
+        }
+      },
+      "id": "c0e544b2-410e-5431-81cd-ab3181dc09db",
+      "name": "Answer Shopify",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "4bee66a5-4da6-5db1-a1e1-94d6fbdd97f2",
+                    "leftValue": "={{ $json.statusCode === 200 ? $json.body.decision : ($json.statusCode === 401 ? 'bad_signature' : 'unreadable') }}",
+                    "rightValue": "auto_book",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Book now"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "244fdbc0-8a0b-5214-9cf1-14cbf40a281d",
+                    "leftValue": "={{ $json.statusCode === 200 ? $json.body.decision : ($json.statusCode === 401 ? 'bad_signature' : 'unreadable') }}",
+                    "rightValue": "confirm",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Ask customer"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "31f155a1-9d8e-5cb4-a49c-a3b281d6a6cb",
+                    "leftValue": "={{ $json.statusCode === 200 ? $json.body.decision : ($json.statusCode === 401 ? 'bad_signature' : 'unreadable') }}",
+                    "rightValue": "hold",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Staff check"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "440d0f73-7864-59f2-8ed7-c26dcf3ca120",
+                    "leftValue": "={{ $json.statusCode === 200 ? $json.body.decision : ($json.statusCode === 401 ? 'bad_signature' : 'unreadable') }}",
+                    "rightValue": "unreadable",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Can't read order"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1760f3ca-3ae0-5656-bc85-366cfc8f5023",
+      "name": "What did the rules decide?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        720,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "ddWorkflow000002",
+          "mode": "id",
+          "cachedResultName": "02 Book courier"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "order_id": "={{ $json.body.order_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "order_id",
+              "displayName": "order_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "eedf09f1-fc3f-567a-9885-1fc71faae1c2",
+      "name": "Book courier",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1020,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops-api:8000/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ order_id: $json.body.order_id, template: 'confirm' }) }}"
+      },
+      "id": "df77bc65-2744-5d90-87cc-239713fc16de",
+      "name": "Ask customer to confirm",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1020,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ddOpsApiKey00001",
+          "name": "DispatchDesk API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://ops-api:8000/orders/{{ $json.body.order_id }}/hold",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ reason: $json.body.reasons.join('. ') }) }}"
+      },
+      "id": "b6d5e87b-0d51-5b3d-a136-cb2a3e4da8cd",
+      "name": "Send to staff queue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1020,
+        180
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ddOpsApiKey00001",
+          "name": "DispatchDesk API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops-api:8000/incidents",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ workflow: '01 Order intake', step: 'Verify, dedupe and score', error: `${$json.statusCode} ${JSON.stringify($json.body)}` }) }}"
+      },
+      "id": "d4dcb7aa-cf8f-5214-81ef-b08c6317e837",
+      "name": "Report unreadable order",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1020,
+        360
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ddOpsApiKey00001",
+          "name": "DispatchDesk API key"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Shopify order created": {
+      "main": [
+        [
+          {
+            "node": "Verify, dedupe and score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify, dedupe and score": {
+      "main": [
+        [
+          {
+            "node": "Answer Shopify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer Shopify": {
+      "main": [
+        [
+          {
+            "node": "What did the rules decide?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "What did the rules decide?": {
+      "main": [
+        [
+          {
+            "node": "Book courier",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask customer to confirm",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send to staff queue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report unreadable order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "saveManualExecutions": true,
+    "errorWorkflow": "ddWorkflow000006"
+  },
+  "active": false,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

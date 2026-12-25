@@ -1,0 +1,323 @@
+{
+  "id": "ddWorkflow000004",
+  "name": "04 Operator action",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Staff decision\nRuns after someone approves, rejects or replays on the DispatchDesk page or in Zapier.",
+        "width": 420,
+        "height": 140,
+        "color": 7
+      },
+      "id": "8d2bf39e-5c9f-5dd9-9ab4-a74f6675c569",
+      "name": "Note ## Staff decision\nRuns a",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "operator-action",
+        "responseMode": "onReceived",
+        "options": {},
+        "authentication": "headerAuth"
+      },
+      "id": "b154069a-30b8-5738-823f-3edc946e47a2",
+      "name": "Staff decided",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "6c433ef0-4ea1-56df-bc15-0677eafbbc8d",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ddOpsApiKey00001",
+          "name": "DispatchDesk API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "a8715904-933e-55c5-a5fc-4641470e2375",
+                    "leftValue": "={{ $json.body.next }}",
+                    "rightValue": "book",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Book"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "f6f91d7a-af70-59b0-86d3-d29a250ef1a6",
+                    "leftValue": "={{ $json.body.next }}",
+                    "rightValue": "close",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Cancel order"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "9db4d0a2-e07f-57e2-8f03-356fdb9307b0",
+                    "leftValue": "={{ $json.body.next }}",
+                    "rightValue": "keep",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Keep order"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "638aa114-9077-519f-80c0-ea5ca0036150",
+      "name": "What next?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        240,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "ddWorkflow000002",
+          "mode": "id",
+          "cachedResultName": "02 Book courier"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "order_id": "={{ $json.body.order_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "order_id",
+              "displayName": "order_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "eedf09f1-fc3f-567a-9885-1fc71faae1c2",
+      "name": "Book courier",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        520,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://ops-api:8000/orders/{{ $json.body.order_id }}/close",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "5036a72a-8347-54ae-9ebe-86e274bf4c2e",
+      "name": "Cancel order and parcel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ddOpsApiKey00001",
+          "name": "DispatchDesk API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops-api:8000/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ order_id: $json.body.order_id, template: 'kept' }) }}"
+      },
+      "id": "9fc3b957-1922-5574-b532-0ba3f238b333",
+      "name": "Tell customer we kept it",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        280
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ddOpsApiKey00001",
+          "name": "DispatchDesk API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops-api:8000/incidents",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ order_id: $('Staff decided').item.json.body.order_id, action: 'close', workflow: '04 Operator action', step: 'Cancel order and parcel', error: String($json.error?.message || $json.error || 'unknown error') }) }}"
+      },
+      "id": "c0ef343f-c694-5b57-bf59-cf0d258d0756",
+      "name": "Open incident",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        160
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ddOpsApiKey00001",
+          "name": "DispatchDesk API key"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Staff decided": {
+      "main": [
+        [
+          {
+            "node": "What next?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "What next?": {
+      "main": [
+        [
+          {
+            "node": "Book courier",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cancel order and parcel",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tell customer we kept it",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cancel order and parcel": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Open incident",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "saveManualExecutions": true,
+    "errorWorkflow": "ddWorkflow000006"
+  },
+  "active": false,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

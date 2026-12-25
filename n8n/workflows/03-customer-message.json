@@ -1,0 +1,202 @@
+{
+  "id": "ddWorkflow000003",
+  "name": "03 Customer message",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Customer message\nThe agent reads the message, uses its tools and writes a reply. It can only suggest a booking. This workflow does the booking, using the same steps as every other order.",
+        "width": 460,
+        "height": 170,
+        "color": 7
+      },
+      "id": "c8d85dce-a213-5dd8-8d45-f076a1be0f57",
+      "name": "Note ## Customer message\nThe ",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "customer-message",
+        "responseMode": "responseNode",
+        "options": {},
+        "authentication": "headerAuth"
+      },
+      "id": "0fcfaef8-76be-5b78-9b94-dda05ac91cff",
+      "name": "Message received",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "57521203-6de2-52a9-874d-b7b613345888",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ddOpsApiKey00001",
+          "name": "DispatchDesk API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops-api:8000/agent/run",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ phone: $json.body.phone, message: $json.body.message }) }}"
+      },
+      "id": "73642ad7-4021-5f64-8ae1-8ccbe877898e",
+      "name": "Run AI agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ddOpsApiKey00001",
+          "name": "DispatchDesk API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ reply: $json.reply, outcome: $json.outcome, run_id: $json.run_id }) }}",
+        "options": {}
+      },
+      "id": "3ded608b-1454-5b66-927d-877bcf3477ad",
+      "name": "Send reply",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// One item per action the agent asked for. No actions means the workflow ends here.\nreturn $input.first().json.actions\n  .filter(a => a.type === 'book_courier')\n  .map(a => ({ json: { order_id: a.order_id } }));"
+      },
+      "id": "e0c58178-4605-506c-af76-92ec3283348f",
+      "name": "List follow-on actions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "ddWorkflow000002",
+          "mode": "id",
+          "cachedResultName": "02 Book courier"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "order_id": "={{ $json.order_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "order_id",
+              "displayName": "order_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "eedf09f1-fc3f-567a-9885-1fc71faae1c2",
+      "name": "Book courier",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Message received": {
+      "main": [
+        [
+          {
+            "node": "Run AI agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run AI agent": {
+      "main": [
+        [
+          {
+            "node": "Send reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send reply": {
+      "main": [
+        [
+          {
+            "node": "List follow-on actions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List follow-on actions": {
+      "main": [
+        [
+          {
+            "node": "Book courier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "saveManualExecutions": true,
+    "errorWorkflow": "ddWorkflow000006"
+  },
+  "active": false,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}
