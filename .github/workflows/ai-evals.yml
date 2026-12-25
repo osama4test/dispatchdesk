@@ -1,0 +1,27 @@
+name: real AI model
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Model name
+        default: gemini-3.5-flash-lite
+      base_url:
+        description: Address of an OpenAI compatible service
+        default: https://generativelanguage.googleapis.com/v1beta/openai
+permissions:
+  contents: read
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -r requirements.txt
+      - run: python -m evals.run
+        env:
+          AI_PROVIDER: openai
+          AI_API_KEY: ${{ secrets.AI_API_KEY }}
+          AI_MODEL: ${{ inputs.model }}
+          AI_BASE_URL: ${{ inputs.base_url }}
+          EVAL_PAUSE: "5"
