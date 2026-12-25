@@ -1,0 +1,10 @@
+{
+  "name": "dispatchdesk-zapier",
+  "version": "1.0.0",
+  "description": "Private Zapier app for DispatchDesk approvals and orders",
+  "main": "index.js",
+  "private": true,
+  "scripts": { "test": "node --test test/schema.test.js test/app.test.js" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "zapier-platform-core": "19.4.0" }
+}
