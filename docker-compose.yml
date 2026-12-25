@@ -1,0 +1,37 @@
+services:
+  ops-api:
+    build: .
+    env_file: .env
+    environment:
+      N8N_URL: http://n8n:5678
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["desk-data:/data"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.50.20
+    depends_on:
+      ops-api: { condition: service_healthy }
+    environment:
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      OPS_URL: http://ops-api:8000
+      OPS_API_KEY: ${OPS_API_KEY}
+      COURIER_CLIENT_SECRET: ${COURIER_CLIENT_SECRET}
+      WORKFLOW_DIR: /setup/workflows
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      GENERIC_TIMEZONE: Asia/Karachi
+    entrypoint: ["sh", "-c", "node /setup/setup_n8n.mjs && exec n8n start"]
+    ports: ["127.0.0.1:5678:5678"]
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./n8n/workflows:/setup/workflows:ro
+      - ./scripts/setup_n8n.mjs:/setup/setup_n8n.mjs:ro
+    restart: unless-stopped
+
+volumes:
+  desk-data:
+  n8n-data:
