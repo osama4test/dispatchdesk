@@ -1,0 +1,213 @@
+{
+  "name": "DispatchDesk: courier updates",
+  "flow": [
+    {
+      "id": 1,
+      "module": "gateway:CustomWebHook",
+      "version": 1,
+      "parameters": {
+        "hook": null,
+        "maxResults": 1
+      },
+      "mapper": {},
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0
+        },
+        "interface": [
+          {
+            "name": "cn",
+            "type": "text"
+          },
+          {
+            "name": "code",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "module": "builtin:BasicRouter",
+      "version": 1,
+      "mapper": null,
+      "metadata": {
+        "designer": {
+          "x": 300,
+          "y": 0
+        }
+      },
+      "routes": [
+        {
+          "flow": [
+            {
+              "id": 3,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": {
+                "handleErrors": true,
+                "useNewZLibDeCompress": true
+              },
+              "mapper": {
+                "url": "https://YOUR-PUBLIC-URL/courier/status",
+                "method": "post",
+                "headers": [
+                  {
+                    "name": "X-Ops-Key",
+                    "value": "YOUR-OPS-API-KEY"
+                  }
+                ],
+                "qs": [],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "parseResponse": true,
+                "authUser": "",
+                "authPass": "",
+                "timeout": "30",
+                "shareCookies": false,
+                "ca": "",
+                "rejectUnauthorized": true,
+                "followRedirect": true,
+                "useQuerystring": false,
+                "gzip": true,
+                "useMtls": false,
+                "followAllRedirects": false,
+                "data": "{\"tracking_number\": \"{{1.cn}}\", \"status\": \"{{switch(1.code; \"OFD\"; \"out_for_delivery\"; \"DLV\"; \"delivered\"; \"RTO\"; \"refused\"; \"NDR\"; \"delivery_failed\")}}\"}"
+              },
+              "metadata": {
+                "designer": {
+                  "x": 600,
+                  "y": -150
+                }
+              },
+              "filter": {
+                "name": "Code we know",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{1.code}}",
+                      "o": "text:equal",
+                      "b": "OFD"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{1.code}}",
+                      "o": "text:equal",
+                      "b": "DLV"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{1.code}}",
+                      "o": "text:equal",
+                      "b": "RTO"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{1.code}}",
+                      "o": "text:equal",
+                      "b": "NDR"
+                    }
+                  ]
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "flow": [
+            {
+              "id": 4,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": {
+                "handleErrors": true,
+                "useNewZLibDeCompress": true
+              },
+              "mapper": {
+                "url": "https://YOUR-PUBLIC-URL/incidents",
+                "method": "post",
+                "headers": [
+                  {
+                    "name": "X-Ops-Key",
+                    "value": "YOUR-OPS-API-KEY"
+                  }
+                ],
+                "qs": [],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "parseResponse": true,
+                "authUser": "",
+                "authPass": "",
+                "timeout": "30",
+                "shareCookies": false,
+                "ca": "",
+                "rejectUnauthorized": true,
+                "followRedirect": true,
+                "useQuerystring": false,
+                "gzip": true,
+                "useMtls": false,
+                "followAllRedirects": false,
+                "data": "{\"workflow\": \"Make: courier updates\", \"step\": \"Translate courier code\", \"error\": \"Unknown courier code {{1.code}} for parcel {{1.cn}}\"}"
+              },
+              "metadata": {
+                "designer": {
+                  "x": 600,
+                  "y": 150
+                }
+              },
+              "filter": {
+                "name": "Code we don't know",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{1.code}}",
+                      "o": "text:notequal",
+                      "b": "OFD"
+                    },
+                    {
+                      "a": "{{1.code}}",
+                      "o": "text:notequal",
+                      "b": "DLV"
+                    },
+                    {
+                      "a": "{{1.code}}",
+                      "o": "text:notequal",
+                      "b": "RTO"
+                    },
+                    {
+                      "a": "{{1.code}}",
+                      "o": "text:notequal",
+                      "b": "NDR"
+                    }
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "instant": true,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": true,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": true,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    }
+  }
+}
