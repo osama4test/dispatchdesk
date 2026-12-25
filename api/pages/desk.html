@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DispatchDesk</title>
+<style>
+:root{--ink:#1b2430;--mute:#5a6675;--line:#d5dbe3;--bg:#f4f6f8;--go:#17603a;--warn:#a3420f}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+main{max-width:1080px;margin:auto;padding:24px 16px 60px}h1{font-size:24px;margin:0}h2{font-size:18px;margin:32px 0 8px}
+.row{background:#fff;border:1px solid var(--line);border-radius:6px;padding:12px 14px;margin:8px 0;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.row>div:first-child{flex:1 1 320px}.m{color:var(--mute)}button,input{font:inherit;min-height:40px;padding:0 14px;border-radius:4px;border:1px solid var(--line);background:#fff;color:inherit;cursor:pointer}
+button.go{background:var(--go);border-color:var(--go);color:#fff}.warn{color:var(--warn)}.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line)}th,td{text-align:left;padding:8px 10px;border-top:1px solid var(--line);white-space:nowrap}
+</style></head><body><main>
+<h1>DispatchDesk</h1><p id="note" class="warn" role="status"></p>
+<form id="login" method="post" action="/login" hidden><label>Staff passcode <input type="password" name="passcode" required></label> <button class="go">Sign in</button></form>
+<div id="app" hidden>
+<h2>Needs a decision</h2><div id="approvals"></div>
+<h2>Automation problems</h2><div id="incidents"></div>
+<h2>Orders</h2><div class="scroll"><table><thead><tr><th>Order<th>Customer<th>Status<th>Total<th>Payment<th>Risk<th>Tracking</thead><tbody id="orders"></tbody></table></div>
+</div></main>
+<script>
+const $=s=>document.querySelector(s),words=s=>String(s).replaceAll('_',' ');
+const el=(t,text,cls)=>{const e=document.createElement(t);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+const YES={order_hold:['Approve and book','Cancel order'],cancellation:['Cancel the order','Keep the order'],customer_chat:['Mark as answered'],delivery_failed:['Mark as handled']};
+if(location.search.includes('wrong'))$('#note').textContent='That passcode is not right.';
+async function act(path,body,btn){btn.disabled=true;const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body||{})});
+ const d=await r.json();$('#note').textContent=r.ok?'Done.':d.detail;setTimeout(load,600)}
+function row(title,text,extra,buttons){const r=el('div',null,'row'),l=el('div');l.append(el('strong',title),el('div',text));if(extra)l.append(el('div',extra,'m'));r.append(l);
+ for(const [label,path,body,go] of buttons){const b=el('button',label,go?'go':'');b.onclick=()=>act(path,body,b);r.append(b)}return r}
+async function load(){const r=await fetch('/summary');if(r.status===401){$('#login').hidden=false;$('#app').hidden=true;return}
+ const d=await r.json();$('#app').hidden=false;
+ const a=d.approvals.filter(x=>x.status==='pending'),i=d.incidents.filter(x=>x.status==='open');
+ $('#approvals').replaceChildren(...(a.length?a.map(x=>{const [y,n]=YES[x.kind]||['Done'];const p=`/approvals/${x.id}/decide`;return row(`${x.order_id}: ${words(x.kind)}`,x.reason,'',[[y,p,{approve:true},1],...(n?[[n,p,{approve:false}]]:[])])}):[el('p','Nothing waiting.','m')]));
+ $('#incidents').replaceChildren(...(i.length?i.map(x=>row(`${x.order_id||x.workflow}: ${x.step}`,x.hint,`${x.error} (seen ${x.seen} time${x.seen>1?'s':''})`,[...(x.action?[['Replay',`/incidents/${x.id}/replay`,{},1]]:[]),['Dismiss',`/incidents/${x.id}/dismiss`,{}]])):[el('p','No open problems.','m')]));
+ $('#orders').replaceChildren(...d.orders.map(o=>{const t=el('tr');t.append(...[o.id,o.customer,words(o.status),'Rs '+o.total.toLocaleString(),o.payment==='cod'?'Cash on delivery':'Paid',o.risk_score,o.tracking||''].map(v=>el('td',v)));t.title=JSON.parse(o.risk_reasons||'[]').join('. ');return t}))}
+load();setInterval(()=>{if(!$('#app').hidden)load()},15000);
+</script></body></html>
