@@ -1,5 +1,7 @@
 # DispatchDesk
 
+[![tests](https://github.com/osama4test/dispatchdesk/actions/workflows/tests.yml/badge.svg)](https://github.com/osama4test/dispatchdesk/actions/workflows/tests.yml) **[Try the demo page](https://claude.ai/artifact/HPUvEaZ4iAK3aN7vhPAk4k)**
+
 Order automation for a cash on delivery store, built on **n8n, Python, an AI agent, Make and Zapier**.
 
 In a cash on delivery business the customer pays at the door. If the address is wrong, the order is a repeat or the customer never meant to buy, the parcel comes back and the shop pays both ways. So staff check every order by hand, message customers, type bookings into the courier's site and answer "where is my order?" all day.
@@ -76,7 +78,7 @@ python -m scripts.drills
 - The courier is a sandbox inside this repo. It has real OAuth2 and faults that can be switched on.
 - Customer messages are saved to the database, not sent. A WhatsApp or SMS sender would go in `desk.send`.
 - The default "AI" is an offline stand-in made of keyword rules, so the project runs free. The Claude and OpenAI connections are tested against copies of their reply formats. To score a real model, set `AI_PROVIDER`, `AI_API_KEY` and `AI_MODEL` in `.env` and run `python -m evals.run`.
-- The Docker setup passes a config check but has not been started yet. The no-Docker start has been tested from a clean copy.
+- Docker and the no-Docker start are both tested on Linux by GitHub Actions. On Windows, use Docker: installing n8n through npm there is very slow.
 - The Make blueprint and the Zapier app have not been loaded into live accounts yet.
 
 ## How the agent stays safe
