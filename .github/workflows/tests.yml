@@ -1,0 +1,74 @@
+name: tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q
+      - run: python -m evals.run
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "24" }
+      - run: pip install -r requirements.txt && npm install -g n8n@2.50.20
+      - name: Start the API and n8n
+        run: |
+          python scripts/start_local.py > services.log 2>&1 &
+          for i in $(seq 120); do grep -q "^Ready" services.log && exit 0; sleep 2; done
+          cat services.log; exit 1
+      - run: python -m scripts.drills
+      - run: npm install && npm test
+        working-directory: zapier
+      - if: failure()
+        run: cat services.log
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -r requirements.txt
+      - name: Start everything with Docker Compose
+        run: |
+          cp .env.example .env
+          docker compose up --build --detach
+          for i in $(seq 90); do curl -sf http://127.0.0.1:5678/healthz/readiness && exit 0; sleep 2; done
+          docker compose logs; exit 1
+      - run: python -m scripts.drills
+      - if: failure()
+        run: docker compose logs
+
+  windows:
+    runs-on: windows-latest
+    env: { PYTHONUTF8: "1" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "24" }
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q
+      - run: npm install -g n8n@2.50.20
+      - name: Start without Docker and run the live checks
+        shell: bash
+        run: |
+          python scripts/start_local.py > services.log 2>&1 &
+          for i in $(seq 180); do grep -q "^Ready" services.log && break; sleep 2; done
+          grep -q "^Ready" services.log || { cat services.log; exit 1; }
+          python -m scripts.drills
